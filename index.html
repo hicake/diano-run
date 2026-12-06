@@ -1,0 +1,359 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DINO RUN 🦖</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #171923;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+
+header {
+  padding: 22px 10px;
+}
+
+h1 {
+  color: #75e66b;
+  font-size: 38px;
+  margin: 5px;
+}
+
+p {
+  color: #ccc;
+}
+
+.game {
+  width: min(94%, 900px);
+  margin: 20px auto;
+  background: #242a35;
+  border: 3px solid #75e66b;
+  border-radius: 15px;
+  padding: 10px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #dff5ff;
+  touch-action: none;
+}
+
+.controls {
+  margin: 18px;
+  color: #ddd;
+  line-height: 1.8;
+}
+
+button {
+  background: #75e66b;
+  color: #172019;
+  border: none;
+  padding: 14px 30px;
+  border-radius: 10px;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #a0ff91;
+}
+
+footer {
+  color: #777;
+  padding: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🦖 DINO RUN</h1>
+  <p>Пробеги как можно дальше!</p>
+</header>
+
+<div class="game">
+  <canvas id="game" width="900" height="320"></canvas>
+</div>
+
+<button onclick="restart()">ИГРАТЬ ЗАНОВО</button>
+
+<div class="controls">
+  Компьютер: ПРОБЕЛ или ↑ — прыгать<br>
+  Телефон: нажми на экран, чтобы прыгнуть
+</div>
+
+<footer>
+  DINO RUN © 2026
+</footer>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = 900;
+const H = 320;
+const ground = 260;
+
+let state = "ready";
+let score = 0;
+let speed = 6;
+let obstacles = [];
+let spawnTimer = 0;
+let lastTime = 0;
+
+let best = 0;
+
+try {
+  best = Number(localStorage.getItem("dinoBest")) || 0;
+} catch(e) {}
+
+const dino = {
+  x: 90,
+  y: ground - 55,
+  w: 42,
+  h: 55,
+  vy: 0,
+  jumping: false
+};
+
+function jump() {
+  if (state === "ready") {
+    state = "playing";
+    dino.vy = -13;
+    dino.jumping = true;
+    return;
+  }
+
+  if (state === "gameover") {
+    restart();
+    return;
+  }
+
+  if (!dino.jumping) {
+    dino.vy = -13;
+    dino.jumping = true;
+  }
+}
+
+function restart() {
+  score = 0;
+  speed = 6;
+  obstacles = [];
+  spawnTimer = 0;
+
+  dino.y = ground - dino.h;
+  dino.vy = 0;
+  dino.jumping = false;
+
+  state = "playing";
+}
+
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "ArrowUp") {
+    e.preventDefault();
+    if (!e.repeat) jump();
+  }
+});
+
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  jump();
+});
+
+function drawDino() {
+  const x = dino.x;
+  const y = dino.y;
+
+  ctx.fillStyle = "#268c45";
+
+  // Голова
+  ctx.fillRect(x + 18, y, 27, 24);
+
+  // Тело
+  ctx.fillRect(x + 5, y + 20, 34, 27);
+
+  // Хвост
+  ctx.fillRect(x - 5, y + 29, 13, 9);
+  ctx.fillRect(x - 12, y + 34, 10, 7);
+
+  // Ноги
+  const leg = Math.floor(score / 5) % 2 === 0 ? 0 : 7;
+
+  ctx.fillRect(x + 10, y + 43, 9, 12 - leg);
+  ctx.fillRect(x + 28, y + 43, 9, 5 + leg);
+
+  // Глаз
+  ctx.fillStyle = "white";
+  ctx.fillRect(x + 35, y + 6, 6, 6);
+
+  ctx.fillStyle = "black";
+  ctx.fillRect(x + 38, y + 8, 3, 3);
+}
+
+function drawCactus(c) {
+  ctx.fillStyle = "#267b42";
+
+  ctx.fillRect(c.x + 10, c.y, 13, c.h);
+  ctx.fillRect(c.x, c.y + 15, 11, 8);
+  ctx.fillRect(c.x, c.y + 10, 7, 18);
+  ctx.fillRect(c.x + 23, c.y + 25, 10, 8);
+  ctx.fillRect(c.x + 26, c.y + 18, 7, 18);
+}
+
+function spawnObstacle() {
+  const h = 35 + Math.random() * 25;
+
+  obstacles.push({
+    x: W + 20,
+    y: ground - h,
+    w: 33,
+    h: h
+  });
+}
+
+function collision(a, b) {
+  return (
+    a.x + 7 < b.x + b.w - 3 &&
+    a.x + a.w - 5 > b.x + 3 &&
+    a.y + 5 < b.y + b.h &&
+    a.y + a.h > b.y + 3
+  );
+}
+
+function drawBackground() {
+  ctx.fillStyle = "#dff5ff";
+  ctx.fillRect(0, 0, W, H);
+
+  // Солнце
+  ctx.fillStyle = "#ffd45c";
+  ctx.beginPath();
+  ctx.arc(760, 65, 27, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Облака
+  ctx.fillStyle = "white";
+  ctx.fillRect(150, 65, 75, 12);
+  ctx.fillRect(175, 50, 30, 30);
+  ctx.fillRect(490, 100, 85, 12);
+  ctx.fillRect(515, 85, 30, 30);
+
+  // Земля
+  ctx.fillStyle = "#b68b55";
+  ctx.fillRect(0, ground, W, H - ground);
+
+  ctx.fillStyle = "#65452c";
+  ctx.fillRect(0, ground, W, 4);
+
+  for (let i = 0; i < W; i += 75) {
+    ctx.fillRect((i + score * 3) % W, ground + 22, 12, 3);
+  }
+}
+
+function drawText() {
+  ctx.fillStyle = "#172b36";
+  ctx.font = "bold 22px Arial";
+  ctx.textAlign = "right";
+  ctx.fillText("СЧЁТ: " + Math.floor(score), W - 25, 35);
+  ctx.fillText("РЕКОРД: " + best, W - 25, 65);
+
+  ctx.textAlign = "center";
+
+  if (state === "ready") {
+    ctx.fillStyle = "#173b2a";
+    ctx.font = "bold 35px Arial";
+    ctx.fillText("DINO RUN", W / 2, 135);
+
+    ctx.font = "20px Arial";
+    ctx.fillText("Нажми на экран или ПРОБЕЛ", W / 2, 175);
+  }
+
+  if (state === "gameover") {
+    ctx.fillStyle = "#a52b2b";
+    ctx.font = "bold 38px Arial";
+    ctx.fillText("ИГРА ОКОНЧЕНА!", W / 2, 135);
+
+    ctx.fillStyle = "#173b2a";
+    ctx.font = "20px Arial";
+    ctx.fillText("Нажми, чтобы попробовать снова", W / 2, 175);
+  }
+}
+
+function update(dt) {
+  if (state !== "playing") return;
+
+  const step = dt / 16.67;
+
+  score += 0.12 * step;
+  speed = 6 + Math.min(score / 100, 8);
+
+  dino.vy += 0.65 * step;
+  dino.y += dino.vy * step;
+
+  if (dino.y >= ground - dino.h) {
+    dino.y = ground - dino.h;
+    dino.vy = 0;
+    dino.jumping = false;
+  }
+
+  spawnTimer += dt;
+
+  if (spawnTimer > Math.max(550, 1300 - speed * 45)) {
+    spawnObstacle();
+    spawnTimer = 0;
+  }
+
+  obstacles.forEach(c => {
+    c.x -= speed * step;
+
+    if (collision(dino, c)) {
+      state = "gameover";
+
+      best = Math.max(best, Math.floor(score));
+
+      try {
+        localStorage.setItem("dinoBest", best);
+      } catch(e) {}
+    }
+  });
+
+  obstacles = obstacles.filter(c => c.x > -50);
+}
+
+function draw() {
+  drawBackground();
+
+  obstacles.forEach(drawCactus);
+  drawDino();
+  drawText();
+}
+
+function loop(time) {
+  const dt = Math.min(time - lastTime || 16.67, 40);
+  lastTime = time;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
